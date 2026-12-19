@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRC-4 Demo</title>
+<style>
+:root {
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+#app { max-width: 1024px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.25rem; }
+h1 { font-size: 1.35rem; margin: 0; }
+.header-controls { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.segmented { display: inline-flex; background: #e8ebf0; border-radius: 9px; padding: 3px; gap: 2px; }
+.segmented button { border: 0; background: transparent; padding: 0.35rem 0.75rem; border-radius: 7px; font: inherit; font-size: 0.875rem; color: var(--muted); cursor: pointer; }
+.segmented button.active { background: #ffffff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.panel-label { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 0.6rem; }
+.bit-row { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 0.9rem; }
+.bit-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bit-btn { width: 2.1rem; height: 2.3rem; padding: 0; font-family: var(--mono); font-size: 1.05rem; border: 1px solid #cbd5e1; border-radius: 6px; background: #ffffff; color: #334155; cursor: pointer; position: relative; }
+.bit-btn:hover { border-color: #94a3b8; }
+.bit-btn.one { background: #eef2ff; border-color: #a5b4fc; color: #3730a3; font-weight: 700; }
+.bit-btn.flipped { background: #fee2e2; border-color: #ef4444; color: #b91c1c; font-weight: 700; }
+.bit-btn.flipped::after { content: ""; position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; border-radius: 50%; background: #dc2626; border: 2px solid #ffffff; }
+.bit-index { font-family: var(--mono); font-size: 0.65rem; color: #94a3b8; }
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.btn { font: inherit; font-size: 0.9rem; padding: 0.45rem 0.9rem; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; color: var(--text); cursor: pointer; }
+.btn:hover:not(:disabled) { background: #f1f5f9; }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn-primary { background: #16a34a; border-color: #16a34a; color: #ffffff; font-weight: 600; }
+.btn-primary:hover:not(:disabled) { background: #15803d; }
+.flip-label { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; color: var(--muted); }
+.flip-label input { width: 4.25rem; font: inherit; font-family: var(--mono); padding: 0.35rem 0.4rem; border: 1px solid #cbd5e1; border-radius: 6px; }
+.viz-scroll { overflow-x: auto; padding: 0.25rem 0 0.5rem; }
+.lz-row { display: flex; align-items: center; gap: 0.75rem; min-width: max-content; }
+.lz-label { width: 8.5rem; flex-shrink: 0; text-align: right; font-size: 0.78rem; color: var(--muted); font-family: var(--mono); }
+.lz-label.pending { opacity: 0.45; }
+.lz-grid { display: grid; grid-template-columns: repeat(14, 2rem); gap: 4px; }
+.cell { width: 2rem; height: 2rem; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 1rem; border-radius: 4px; }
+.cell.reg { background: #eef2f7; color: var(--text); }
+.cell.empty { background: transparent; }
+.cell.divisor { background: #dbeafe; color: #1d4ed8; font-weight: 700; }
+.cell.divisor.pending { opacity: 0.4; }
+.cell.xor { background: #dcfce7; color: #15803d; font-weight: 700; }
+.cell.shift { background: #e2e8f0; color: #94a3b8; }
+.cell.remainder { background: #ede9fe; color: #6d28d9; font-weight: 700; }
+.cell.win { box-shadow: inset 0 0 0 2px #f59e0b; }
+.narration { flex: 1; font-size: 0.83rem; color: var(--muted); padding: 0.15rem 0 0.45rem; }
+.viz-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+.step-counter { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); margin-left: 0.25rem; }
+.empty-hint { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0 0.75rem; }
+.result-panel { margin-top: 0.9rem; padding: 0.75rem 1rem; border-radius: 8px; background: #f8fafc; border: 1px solid var(--border); font-size: 0.95rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.verdict-ok { color: #15803d; font-weight: 700; font-size: 1.05rem; }
+.verdict-err { color: #b91c1c; font-weight: 700; font-size: 1.05rem; }
+.hint { color: #b45309; font-size: 0.85rem; }
+.bits { font-family: var(--mono); font-weight: 700; letter-spacing: 0.05em; }
+.bits.accent { color: #6d28d9; }
+details.legend summary { cursor: pointer; font-weight: 600; font-size: 0.95rem; }
+details.legend ul { margin: 0.75rem 0 0; padding-left: 1.25rem; color: #334155; font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+// G(x) = x^4 + x + 1, binary 10011, MSB leftmost.
+const DIVISOR = [1, 0, 0, 1, 1];
+const NUM_STEPS = 10;
+const WORD_LEN = 14;
+const AUTOPLAY_MS = 1000;
+
+// MSB-first textbook long division over GF(2).
+// bits: 14 bits, index 0 = leftmost (MSB). Returns dividend, 10 steps, 4-bit remainder.
+function divide(bits) {
+  const work = bits.slice();
+  const steps = [];
+  for (let pos = 0; pos < NUM_STEPS; pos++) {
+    const before = work.slice(pos, pos + 5);
+    const lead = before[0];
+    const xor = lead === 1;
+    const after = xor ? before.map((b, i) => b ^ DIVISOR[i]) : before.slice();
+    for (let i = 0; i < 5; i++) work[pos + i] = after[i];
+    steps.push({ pos: pos, lead: lead, xor: xor, windowBefore: before, windowAfter: after, registerAfter: work.slice() });
+  }
+  return { dividend: bits.slice(), steps: steps, remainder: work.slice(WORD_LEN - 4) };
+}
+
+const I18N = {
+  en: {
+    appTitle: 'CRC-4 Demo',
+    modeSender: 'Sender',
+    modeReceiver: 'Receiver',
+    modeGroupLabel: 'Mode',
+    langGroupLabel: 'Language',
+    messageLabel: 'Message (10 bits)',
+    receivedLabel: 'Received word (14 bits)',
+    random: 'Random',
+    reset: 'Reset',
+    compute: 'Compute CRC',
+    check: 'Check',
+    copyFromSender: 'Copy message + CRC from sender',
+    flipLabel: 'Bits to flip',
+    flipButtonOne: 'Flip 1 random bit',
+    flipButtonMany: 'Flip {n} random bits',
+    dividendSender: 'Message + 0000',
+    dividendReceiver: 'Received word',
+    stepCounter: 'Step {n} / 10',
+    prev: 'Prev',
+    next: 'Next',
+    play: 'Play',
+    pause: 'Pause',
+    narrationXor: 'Step {n}: leading bit is 1 → XOR with 10011',
+    narrationShift: 'Step {n}: leading bit is 0 → shift only, no XOR',
+    remainder: 'Remainder',
+    crcLabel: 'CRC',
+    codewordLabel: 'Codeword (message + CRC)',
+    verdictOk: 'No error detected',
+    verdictError: 'Error detected',
+    hintEvades: 'Note: the flipped bits ({indices}) form an error pattern that is a multiple of G(x) — this CRC cannot detect it.',
+    emptySender: 'Press "Compute CRC" to visualize the division.',
+    emptyReceiver: 'Press "Check" to visualize the division.',
+    legendTitle: 'Legend',
+    legendGen: 'Generator polynomial: G(x) = x⁴ + x + 1 (binary 10011)',
+    legendXor: 'The division uses XOR instead of subtraction (arithmetic in GF(2)).',
+    legendSender: 'Sender: CRC = remainder of (M · x⁴) / G, where M is the 10-bit message.',
+    legendReceiver: 'Receiver: the remainder of (received word) / G must be 0000.',
+    bitLabel: 'Bit {i}'
+  },
+  de: {
+    appTitle: 'CRC-4-Demo',
+    modeSender: 'Sender',
+    modeReceiver: 'Empfänger',
+    modeGroupLabel: 'Modus',
+    langGroupLabel: 'Sprache',
+    messageLabel: 'Nachricht (10 Bit)',
+    receivedLabel: 'Empfangenes Wort (14 Bit)',
+    random: 'Zufall',
+    reset: 'Zurücksetzen',
+    compute: 'CRC berechnen',
+    check: 'Prüfen',
+    copyFromSender: 'Nachricht + CRC vom Sender übernehmen',
+    flipLabel: 'Zu kippende Bits',
+    flipButtonOne: '1 zufälliges Bit kippen',
+    flipButtonMany: '{n} zufällige Bits kippen',
+    dividendSender: 'Nachricht + 0000',
+    dividendReceiver: 'Empfangenes Wort',
+    stepCounter: 'Schritt {n} / 10',
+    prev: 'Zurück',
+    next: 'Weiter',
+    play: 'Abspielen',
+    pause: 'Pause',
+    narrationXor: 'Schritt {n}: führendes Bit ist 1 → XOR mit 10011',
+    narrationShift: 'Schritt {n}: führendes Bit ist 0 → nur schieben, kein XOR',
+    remainder: 'Rest',
+    crcLabel: 'CRC',
+    codewordLabel: 'Codewort (Nachricht + CRC)',
+    verdictOk: 'Kein Fehler erkannt',
+    verdictError: 'Fehler erkannt',
+    hintEvades: 'Hinweis: Die gekippten Bits ({indices}) bilden ein Fehlermuster, das ein Vielfaches von G(x) ist — diese CRC kann es nicht erkennen.',
+    emptySender: '„CRC berechnen“ drücken, um die Division zu visualisieren.',
+    emptyReceiver: '„Prüfen“ drücken, um die Division zu visualisieren.',
+    legendTitle: 'Legende',
+    legendGen: 'Generatorpolynom: G(x) = x⁴ + x + 1 (binär 10011)',
+    legendXor: 'Die Division verwendet XOR statt Subtraktion (Rechnen in GF(2)).',
+    legendSender: 'Sender: CRC = Rest von (M · x⁴) / G, wobei M die 10-Bit-Nachricht ist.',
+    legendReceiver: 'Empfänger: Der Rest von (empfangenes Wort) / G muss 0000 sein.',
+    bitLabel: 'Bit {i}'
+  },
+  fr: {
+    appTitle: 'Démo CRC-4',
+    modeSender: 'Émetteur',
+    modeReceiver: 'Récepteur',
+    modeGroupLabel: 'Mode',
+    langGroupLabel: 'Langue',
+    messageLabel: 'Message (10 bits)',
+    receivedLabel: 'Mot reçu (14 bits)',
+    random: 'Aléatoire',
+    reset: 'Réinitialiser',
+    compute: 'Calculer le CRC',
+    check: 'Vérifier',
+    copyFromSender: 'Copier message + CRC depuis l’émetteur',
+    flipLabel: 'Bits à inverser',
+    flipButtonOne: 'Inverser 1 bit aléatoire',
+    flipButtonMany: 'Inverser {n} bits aléatoires',
+    dividendSender: 'Message + 0000',
+    dividendReceiver: 'Mot reçu',
+    stepCounter: 'Étape {n} / 10',
+    prev: 'Précédent',
+    next: 'Suivant',
+    play: 'Lecture',
+    pause: 'Pause',
+    narrationXor: 'Étape {n} : le bit de tête est 1 → XOR avec 10011',
+    narrationShift: 'Étape {n} : le bit de tête est 0 → décalage seul, sans XOR',
+    remainder: 'Reste',
+    crcLabel: 'CRC',
+    codewordLabel: 'Mot de code (message + CRC)',
+    verdictOk: 'Aucune erreur détectée',
+    verdictError: 'Erreur détectée',
+    hintEvades: 'Remarque : les bits inversés ({indices}) forment un motif d’erreur multiple de G(x) — ce CRC ne peut pas le détecter.',
+    emptySender: 'Appuyer sur « Calculer le CRC » pour visualiser la division.',
+    emptyReceiver: 'Appuyer sur « Vérifier » pour visualiser la division.',
+    legendTitle: 'Légende',
+    legendGen: 'Polynôme générateur : G(x) = x⁴ + x + 1 (binaire 10011)',
+    legendXor: 'La division utilise XOR au lieu de la soustraction (arithmétique dans GF(2)).',
+    legendSender: 'Émetteur : CRC = reste de (M · x⁴) / G, où M est le message de 10 bits.',
+    legendReceiver: 'Récepteur : le reste de (mot reçu) / G doit être 0000.',
+    bitLabel: 'Bit {i}'
+  }
+};
+
+const state = {
+  lang: 'en',
+  mode: 'sender',
+  legendOpen: false,
+  sender: { bits: Array(10).fill(0), result: null, step: 0, playing: false },
+  receiver: { bits: Array(WORD_LEN).fill(0), result: null, step: 0, playing: false, flipped: new Set(), flipN: 1 }
+};
+
+function fmt(tpl, params) {
+  return tpl.replace(/\{(\w+)\}/g, (match, key) => (params[key] !== undefined ? String(params[key]) : match));
+}
+
+function bitColumn(bit, index, flipped) {
+  const t = I18N[state.lang];
+  const cls = 'bit-btn' + (bit ? ' one' : '') + (flipped ? ' flipped' : '');
+  const aria = fmt(t.bitLabel, { i: index }) + ': ' + bit;
+  return '<div class="bit-col">'
+    + '<button type="button" class="' + cls + '" data-action="toggle-bit" data-index="' + index + '"'
+    + ' aria-label="' + aria + '" aria-pressed="' + (bit === 1) + '">' + bit + '</button>'
+    + '<span class="bit-index">' + index + '</span>'
+    + '</div>';
+}
+
+function gridRow(label, bits, classFn) {
+  const cells = bits.map((b, i) => '<div class="' + classFn(i) + '">' + (b === null ? '' : b) + '</div>').join('');
+  return '<div class="lz-row"><div class="lz-label">' + label + '</div><div class="lz-grid">' + cells + '</div></div>';
+}
+
+function divisorRow(stepNum, pos, xor, pending) {
+  const cells = [];
+  for (let i = 0; i < WORD_LEN; i++) {
+    if (i >= pos && i < pos + 5) {
+      cells.push('<div class="cell divisor' + (pending ? ' pending' : '') + '">' + DIVISOR[i - pos] + '</div>');
+    } else {
+      cells.push('<div class="cell empty"></div>');
+    }
+  }
+  const label = pending ? String(stepNum) : (xor ? stepNum + ' ⊕' : String(stepNum));
+  return '<div class="lz-row"><div class="lz-label' + (pending ? ' pending' : '') + '">' + label + '</div>'
+    + '<div class="lz-grid">' + cells.join('') + '</div></div>';
+}
+
+function renderSenderPanel(t) {
+  const s = state.sender;
+  const cols = s.bits.map((b, i) => bitColumn(b, i, false)).join('');
+  return '<section class="card">'
+    + '<div class="panel-label">' + t.messageLabel + '</div>'
+    + '<div class="bit-row">' + cols + '</div>'
+    + '<div class="button-row">'
+    + '<button type="button" class="btn" data-action="random">' + t.random + '</button>'
+    + '<button type="button" class="btn" data-action="reset">' + t.reset + '</button>'
+    + '<button type="button" class="btn btn-primary" data-action="compute">' + t.compute + '</button>'
+    + '</div></section>';
+}
+
+function renderReceiverPanel(t) {
+  const r = state.receiver;
+  const cols = r.bits.map((b, i) => bitColumn(b, i, r.flipped.has(i))).join('');
+  const n = r.flipN;
+  const flipText = n === 1 ? t.flipButtonOne : fmt(t.flipButtonMany, { n: n });
+  return '<section class="card">'
+    + '<div class="panel-label">' + t.receivedLabel + '</div>'
+    + '<div class="bit-row">' + cols + '</div>'
+    + '<div class="button-row">'
+    + '<button type="button" class="btn" data-action="copy">' + t.copyFromSender + '</button>'
+    + '<button type="button" class="btn" data-action="reset">' + t.reset + '</button>'
+    + '<button type="button" class="btn btn-primary" data-action="check">' + t.check + '</button>'
+    + '</div>'
+    + '<div class="button-row">'
+    + '<label class="flip-label">' + t.flipLabel
+    + '<input type="number" id="flipN" min="0" max="' + WORD_LEN + '" step="1" value="' + n + '">'
+    + '</label>'
+    + '<button type="button" class="btn" data-action="flip">' + flipText + '</button>'
+    + '</div></section>';
+}
+
+function renderControls(t, m) {
+  const has = Boolean(m.result);
+  const s = m.step;
+  const playing = Boolean(m.playing && has && s < NUM_STEPS);
+  const prevDisabled = !has || s === 0;
+  const nextDisabled = !has || s === NUM_STEPS;
+  const playDisabled = !has || s === NUM_STEPS;
+  return '<div class="viz-controls">'
+    + '<button type="button" class="btn" data-action="prev"' + (prevDisabled ? ' disabled' : '') + '>' + t.prev + '</button>'
+    + '<button type="button" class="btn" data-action="play"' + (playDisabled ? ' disabled' : '') + '>' + (playing ? t.pause : t.play) + '</button>'
+    + '<button type="button" class="btn" data-action="next"' + (nextDisabled ? ' disabled' : '') + '>' + t.next + '</button>'
+    + '<span class="step-counter">' + fmt(t.stepCounter, { n: s }) + '</span>'
+    + '</div>';
+}
+
+function renderResult(t, m) {
+  if (!m.result || m.step !== NUM_STEPS) return '';
+  const rem = m.result.remainder.join('');
+  if (state.mode === 'sender') {
+    const codeword = state.sender.bits.join('') + rem;
+    return '<div class="result-panel">'
+      + '<div>' + t.crcLabel + ' = <span class="bits accent">' + rem + '</span></div>'
+      + '<div>' + t.codewordLabel + ' = <span class="bits">' + codeword + '</span></div>'
+      + '</div>';
+  }
+  const ok = rem === '0000';
+  const flippedIdx = Array.from(state.receiver.flipped).sort((a, b) => a - b);
+  let hint = '';
+  if (ok && flippedIdx.length > 0) {
+    hint = '<div class="hint">' + fmt(t.hintEvades, { indices: flippedIdx.join(', ') }) + '</div>';
+  }
+  return '<div class="result-panel">'
+    + '<div class="' + (ok ? 'verdict-ok' : 'verdict-err') + '">' + (ok ? t.verdictOk : t.verdictError) + '</div>'
+    + '<div>' + t.remainder + ' = <span class="bits accent">' + rem + '</span></div>'
+    + hint
+    + '</div>';
+}
+
+function renderViz(t) {
+  const m = state[state.mode];
+  const isSender = state.mode === 'sender';
+  let body;
+  if (!m.result) {
+    body = '<p class="empty-hint">' + (isSender ? t.emptySender : t.emptyReceiver) + '</p>';
+  } else {
+    const R = m.result;
+    const s = m.step;
+    const rows = [];
+    rows.push(gridRow(isSender ? t.dividendSender : t.dividendReceiver, R.dividend, (i) => {
+      const cls = ['cell', 'reg'];
+      if (s === 0 && i < 5) cls.push('win');
+      return cls.join(' ');
+    }));
+    for (let n = 1; n <= s; n++) {
+      const st = R.steps[n - 1];
+      rows.push(divisorRow(n, st.pos, st.xor, false));
+      rows.push(gridRow('→', st.registerAfter, (i) => {
+        const cls = ['cell', 'reg'];
+        if (i >= st.pos && i < st.pos + 5) cls.push(st.xor ? 'xor' : 'shift');
+        if (n === s && s < NUM_STEPS && i >= s && i < s + 5) cls.push('win');
+        return cls.join(' ');
+      }));
+      const narration = fmt(st.xor ? t.narrationXor : t.narrationShift, { n: n });
+      rows.push('<div class="lz-row"><div class="lz-label"></div><div class="narration">' + narration + '</div></div>');
+    }
+    if (s < NUM_STEPS) rows.push(divisorRow(s + 1, s, false, true));
+    if (s === NUM_STEPS) {
+      const remBits = [];
+      for (let i = 0; i < WORD_LEN; i++) remBits.push(i >= WORD_LEN - 4 ? R.remainder[i - (WORD_LEN - 4)] : null);
+      rows.push(gridRow(t.remainder, remBits, (i) => (i >= WORD_LEN - 4 ? 'cell remainder' : 'cell empty')));
+    }
+    body = '<div class="viz-scroll">' + rows.join('') + '</div>';
+  }
+  return '<section class="card viz-card">' + body + renderControls(t, m) + renderResult(t, m) + '</section>';
+}
+
+function renderLegend(t) {
+  return '<details class="card legend"' + (state.legendOpen ? ' open' : '') + '>'
+    + '<summary>' + t.legendTitle + '</summary>'
+    + '<ul><li>' + t.legendGen + '</li><li>' + t.legendXor + '</li><li>'
+    + t.legendSender + '</li><li>' + t.legendReceiver + '</li></ul>'
+    + '</details>';
+}
+
+function render() {
+  const t = I18N[state.lang];
+  document.documentElement.lang = state.lang;
+  document.title = t.appTitle;
+  const modeButtons = ['sender', 'receiver'].map((md) =>
+    '<button type="button" data-action="mode" data-mode="' + md + '" class="' + (state.mode === md ? 'active' : '') + '">'
+    + (md === 'sender' ? t.modeSender : t.modeReceiver) + '</button>'
+  ).join('');
+  const langButtons = ['de', 'en', 'fr'].map((lg) =>
+    '<button type="button" data-action="lang" data-lang="' + lg + '" class="' + (state.lang === lg ? 'active' : '') + '">'
+    + lg.toUpperCase() + '</button>'
+  ).join('');
+  app.innerHTML = '<header>'
+    + '<h1>' + t.appTitle + '</h1>'
+    + '<div class="header-controls">'
+    + '<div class="segmented" role="group" aria-label="' + t.modeGroupLabel + '">' + modeButtons + '</div>'
+    + '<div class="segmented" role="group" aria-label="' + t.langGroupLabel + '">' + langButtons + '</div>'
+    + '</div></header>'
+    + '<main>'
+    + (state.mode === 'sender' ? renderSenderPanel(t) : renderReceiverPanel(t))
+    + renderViz(t)
+    + renderLegend(t)
+    + '</main>';
+  const details = app.querySelector('details.legend');
+  if (details) {
+    details.addEventListener('toggle', () => { state.legendOpen = details.open; });
+  }
+  syncTimer();
+}
+
+function clearOutput(mode) {
+  const m = state[mode];
+  m.result = null;
+  m.step = 0;
+  m.playing = false;
+}
+
+function handleAction(action, el) {
+  const mode = state.mode;
+  const m = state[mode];
+  switch (action) {
+    case 'mode':
+      state.mode = el.dataset.mode;
+      break;
+    case 'lang':
+      state.lang = el.dataset.lang;
+      break;
+    case 'toggle-bit': {
+      const i = Number(el.dataset.index);
+      m.bits[i] = m.bits[i] ^ 1;
+      clearOutput(mode);
+      if (mode === 'receiver') m.flipped.clear();
+      break;
+    }
+    case 'random': {
+      const s = state.sender;
+      s.bits = Array.from({ length: 10 }, () => (Math.random() < 0.5 ? 0 : 1));
+      clearOutput('sender');
+      break;
+    }
+    case 'reset': {
+      m.bits = Array(m.bits.length).fill(0);
+      clearOutput(mode);
+      if (mode === 'receiver') m.flipped.clear();
+      break;
+    }
+    case 'compute': {
+      const s = state.sender;
+      s.result = divide(s.bits.concat([0, 0, 0, 0]));
+      s.step = 0;
+      s.playing = false;
+      break;
+    }
+    case 'check': {
+      const r = state.receiver;
+      r.result = divide(r.bits.slice());
+      r.step = 0;
+      r.playing = false;
+      break;
+    }
+    case 'copy': {
+      const s = state.sender;
+      const r = state.receiver;
+      const crc = divide(s.bits.concat([0, 0, 0, 0])).remainder;
+      r.bits = s.bits.concat(crc);
+      clearOutput('receiver');
+      r.flipped.clear();
+      break;
+    }
+    case 'flip': {
+      const r = state.receiver;
+      clearOutput('receiver');
+      r.flipped.clear();
+      const order = Array.from({ length: WORD_LEN }, (_, i) => i);
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+      }
+      for (const k of order.slice(0, r.flipN)) {
+        r.bits[k] = r.bits[k] ^ 1;
+        r.flipped.add(k);
+      }
+      r.result = divide(r.bits.slice());
+      r.step = NUM_STEPS;
+      r.playing = false;
+      break;
+    }
+    case 'prev': {
+      if (!m.result) break;
+      m.playing = false;
+      m.step = Math.max(0, m.step - 1);
+      break;
+    }
+    case 'next': {
+      if (!m.result) break;
+      m.playing = false;
+      m.step = Math.min(NUM_STEPS, m.step + 1);
+      break;
+    }
+    case 'play': {
+      if (!m.result || m.step >= NUM_STEPS) break;
+      m.playing = !m.playing;
+      break;
+    }
+  }
+  render();
+}
+
+let timer = null;
+
+function syncTimer() {
+  const m = state[state.mode];
+  const shouldRun = Boolean(m.playing && m.result && m.step < NUM_STEPS);
+  if (shouldRun && timer === null) {
+    timer = setInterval(onTick, AUTOPLAY_MS);
+  } else if (!shouldRun && timer !== null) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+function onTick() {
+  const m = state[state.mode];
+  if (!m.playing || !m.result || m.step >= NUM_STEPS) {
+    syncTimer();
+    return;
+  }
+  m.step += 1;
+  if (m.step >= NUM_STEPS) m.playing = false;
+  render();
+}
+
+function updateFlipButtonLabel() {
+  const t = I18N[state.lang];
+  const n = state.receiver.flipN;
+  const btn = app.querySelector('[data-action="flip"]');
+  if (btn) btn.textContent = n === 1 ? t.flipButtonOne : fmt(t.flipButtonMany, { n: n });
+}
+
+function onFlipInput(e) {
+  if (e.target && e.target.id === 'flipN') {
+    const v = parseInt(e.target.value, 10);
+    if (!Number.isNaN(v)) {
+      state.receiver.flipN = Math.max(0, Math.min(WORD_LEN, v));
+      updateFlipButtonLabel();
+    }
+  }
+}
+
+function onFlipChange(e) {
+  if (e.target && e.target.id === 'flipN') {
+    e.target.value = String(state.receiver.flipN);
+    updateFlipButtonLabel();
+  }
+}
+
+const app = document.getElementById('app');
+
+app.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el || !app.contains(el)) return;
+  handleAction(el.dataset.action, el);
+});
+app.addEventListener('input', onFlipInput);
+app.addEventListener('change', onFlipChange);
+
+render();
+</script>
+</body>
+</html>
